@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SolScan DEX — Solana Liquidity Scanner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sol-purple: #9945FF;
+      --sol-green: #14F195;
+      --bg-base: #0a0e1a;
+      --bg-card: #0d1120;
+      --bg-row: #0f1629;
+      --border: #1e2d40;
+      --text-primary: #e2e8f0;
+      --text-muted: #64748b;
+      --text-dim: #374151;
+    }
+
+    html, body { height: 100%; background: var(--bg-base); color: var(--text-primary); font-family: 'DM Sans', sans-serif; }
+
+    /* ── HEADER ── */
+    .header {
+      background: #0f1629;
+      border-bottom: 1px solid #9945FF33;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .logo-area { display: flex; align-items: center; gap: 10px; }
+    .logo-text {
+      font-family: 'Space Mono', monospace;
+      font-size: 17px;
+      font-weight: 700;
+      background: linear-gradient(90deg, #9945FF, #14F195);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .live-badge {
+      display: flex; align-items: center; gap: 6px;
+      background: #14F19512; border: 1px solid #14F19540;
+      border-radius: 20px; padding: 4px 12px;
+      font-size: 11px; color: var(--sol-green);
+      font-family: 'Space Mono', monospace;
+    }
+    .live-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--sol-green);
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.8)} }
+
+    /* ── STATS BAR ── */
+    .stats-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 1px; background: #9945FF1a;
+      border-bottom: 1px solid #9945FF1a;
+    }
+    .stat-cell { background: var(--bg-card); padding: 14px 20px; text-align: center; }
+    .stat-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; font-family: 'Space Mono', monospace; margin-bottom: 4px; }
+    .stat-val { font-size: 20px; font-weight: 600; font-family: 'Space Mono', monospace; }
+    .stat-val.purple { color: var(--sol-purple); }
+    .stat-val.green  { color: var(--sol-green);  }
+
+    /* ── CONTROLS ── */
+    .controls {
+      display: flex; align-items: center; gap: 8px;
+      padding: 12px 28px; background: var(--bg-card);
+      border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .filter-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; font-family: 'Space Mono', monospace; margin-right: 2px; }
+    .filter-btn {
+      background: #131a2e; border: 1px solid var(--border);
+      border-radius: 6px; color: #94a3b8; font-size: 12px;
+      padding: 5px 12px; cursor: pointer; font-family: 'DM Sans', sans-serif;
+      transition: all .15s;
+    }
+    .filter-btn:hover { border-color: #9945FF66; color: var(--text-primary); }
+    .filter-btn.active { background: #9945FF22; border-color: var(--sol-purple); color: #c084fc; }
+
+    .sort-select {
+      background: #131a2e; border: 1px solid var(--border);
+      border-radius: 6px; color: #94a3b8; font-size: 12px;
+      padding: 5px 10px; cursor: pointer; font-family: 'DM Sans', sans-serif;
+      outline: none;
+    }
+
+    .search-box {
+      margin-left: auto; background: #131a2e;
+      border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text-primary); font-size: 13px;
+      padding: 5px 12px; font-family: 'DM Sans', sans-serif;
+      outline: none; width: 200px; transition: border-color .15s;
+    }
+    .search-box:focus { border-color: #9945FF66; }
+    .search-box::placeholder { color: #374151; }
+
+    .refresh-btn {
+      background: #9945FF22; border: 1px solid #9945FF55;
+      border-radius: 6px; color: #c084fc; font-size: 12px;
+      padding: 5px 14px; cursor: pointer; font-family: 'Space Mono', monospace;
+      transition: all .15s; white-space: nowrap;
+    }
+    .refresh-btn:hover { background: #9945FF44; }
+    .refresh-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* ── TABLE ── */
+    .table-wrap { padding: 16px 28px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 700px; }
+    thead tr { border-bottom: 1px solid var(--border); }
+    th {
+      text-align: left; padding: 8px 12px;
+      font-size: 10px; color: #475569;
+      text-transform: uppercase; letter-spacing: .08em;
+      font-family: 'Space Mono', monospace; font-weight: 400;
+      white-space: nowrap; cursor: pointer; user-select: none;
+    }
+    th:hover { color: #94a3b8; }
+    th .sort-arrow { margin-left: 4px; opacity: .4; }
+    th.sorted .sort-arrow { opacity: 1; color: var(--sol-purple); }
+
+    tbody tr { border-bottom: 1px solid #0f1629; transition: background .12s; cursor: pointer; }
+    tbody tr:hover { background: #9945FF0a; }
+    tbody tr.new-pool { animation: rowFlash 2s ease-out forwards; }
+    @keyframes rowFlash { 0%{background:#14F19518} 100%{background:transparent} }
+
+    td { padding: 11px 12px; vertical-align: middle; }
+
+    .token-cell { display: flex; align-items: center; gap: 10px; }
+    .token-avatar {
+      width: 30px; height: 30px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; font-family: 'Space Mono', monospace; flex-shrink: 0;
+    }
+    .token-name  { font-weight: 600; color: var(--text-primary); font-size: 13px; }
+    .token-addr  { font-size: 10px; color: #475569; font-family: 'Space Mono', monospace; margin-top: 2px; cursor: pointer; }
+    .token-addr:hover { color: var(--sol-purple); text-decoration: underline; }
+
+    .dex-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-family: 'Space Mono', monospace; }
+    .dex-raydium  { background:#9945FF22; color:#c084fc;  border:1px solid #9945FF44; }
+    .dex-orca     { background:#14F19514; color:#34d399;  border:1px solid #14F19533; }
+    .dex-meteora  { background:#FB8C0020; color:#fb923c;  border:1px solid #FB8C0033; }
+    .dex-pumpfun  { background:#EC489920; color:#f472b6;  border:1px solid #EC489933; }
+    .dex-other    { background:#1e293b;   color:#64748b;  border:1px solid #334155;   }
+
+    .liq-val { font-family: 'Space Mono', monospace; font-size: 13px; color: var(--sol-green); }
+    .liq-bar-wrap { width: 64px; height: 3px; background: #1e293b; border-radius: 2px; margin-top: 5px; }
+    .liq-bar { height: 3px; background: var(--sol-green); border-radius: 2px; }
+
+    .price-val { font-family: 'Space Mono', monospace; font-size: 12px; color: #94a3b8; }
+    .change-pos { color: var(--sol-green); font-size: 12px; font-family: 'Space Mono', monospace; }
+    .change-neg { color: #f87171; font-size: 12px; font-family: 'Space Mono', monospace; }
+
+    .time-val { font-family: 'Space Mono', monospace; font-size: 11px; }
+    .age-new { color: var(--sol-green); }
+    .age-mid { color: #fbbf24; }
+    .age-old { color: #475569; }
+
+    .vol-val { font-family: 'Space Mono', monospace; font-size: 12px; color: #94a3b8; }
+
+    .copy-btn {
+      background: none; border: none; cursor: pointer;
+      color: #475569; font-size: 11px; padding: 0 2px;
+      transition: color .12s;
+    }
+    .copy-btn:hover { color: var(--sol-purple); }
+
+    .loading-row td { text-align:center; padding:48px; color:#475569; font-family:'Space Mono',monospace; font-size:12px; }
+    .spinner { display:inline-block; width:16px; height:16px; border:2px solid #1e293b; border-top-color:var(--sol-purple); border-radius:50%; animation:spin .8s linear infinite; vertical-align:middle; margin-right:8px; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    .error-cell { text-align:center; padding:40px; color:#f87171; font-size:13px; font-family:'Space Mono',monospace; }
+
+    /* ── FOOTER ── */
+    .footer {
+      padding: 12px 28px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: var(--text-dim); font-family: 'Space Mono', monospace;
+      position: sticky; bottom: 0; background: var(--bg-base);
+    }
+    .pagination { display:flex; gap:5px; }
+    .page-btn {
+      background:#131a2e; border:1px solid var(--border);
+      border-radius:4px; color:#64748b; font-size:11px;
+      padding:3px 8px; cursor:pointer; font-family:'Space Mono',monospace; transition:all .12s;
+    }
+    .page-btn:hover,.page-btn.active { border-color:#9945FF66; color:#c084fc; }
+    .page-btn:disabled { opacity:.3; cursor:not-allowed; }
+
+    /* ── TOAST ── */
+    .toast {
+      position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; border: 1px solid var(--sol-purple);
+      color: var(--text-primary); font-size: 12px; font-family: 'Space Mono', monospace;
+      padding: 8px 20px; border-radius: 8px; opacity: 0;
+      transition: opacity .3s; pointer-events: none; z-index: 100;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 600px) {
+      .stats-bar { grid-template-columns: repeat(2,1fr); }
+      .header { padding: 14px 16px; }
+      .controls { padding: 10px 16px; }
+      .table-wrap { padding: 12px 16px; }
+      .footer { padding: 10px 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo-area">
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <rect width="32" height="32" rx="8" fill="#0f1629"/>
+      <path d="M7 21.5h13.5c.3 0 .5-.1.7-.3l3.8-3.8c.4-.4.4-1 0-1.4L21.2 13c-.2-.2-.4-.3-.7-.3H7c-.6 0-1 .4-1 1v7c0 .6.4.8 1 .8z" fill="#9945FF" opacity=".9"/>
+      <path d="M25 10.5H11.5c-.3 0-.5.1-.7.3L7 14.6c-.4.4-.4 1 0 1.4l3.8 3.8c.2.2.4.3.7.3H25c.6 0 1-.4 1-1v-7c0-.6-.4-1-1-1z" fill="#14F195" opacity=".7"/>
+    </svg>
+    <span class="logo-text">SOLSCAN DEX</span>
+  </div>
+  <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+</div>
+
+<div class="stats-bar">
+  <div class="stat-cell"><div class="stat-label">Pools Found</div><div class="stat-val purple" id="stat-pools">—</div></div>
+  <div class="stat-cell"><div class="stat-label">Total Liquidity</div><div class="stat-val green" id="stat-liq">—</div></div>
+  <div class="stat-cell"><div class="stat-label">New (1h)</div><div class="stat-val" id="stat-new">—</div></div>
+  <div class="stat-cell"><div class="stat-label">Last Refresh</div><div class="stat-val" id="stat-time" style="font-size:13px">—</div></div>
+</div>
+
+<div class="controls">
+  <span class="filter-label">DEX:</span>
+  <button class="filter-btn active" data-dex="all">All</button>
+  <button class="filter-btn" data-dex="raydium">Raydium</button>
+  <button class="filter-btn" data-dex="orca">Orca</button>
+  <button class="filter-btn" data-dex="meteora">Meteora</button>
+  <button class="filter-btn" data-dex="pump.fun">Pump.fun</button>
+  <select class="sort-select" id="sort-select">
+    <option value="liq-desc">Liquidity ↓</option>
+    <option value="liq-asc">Liquidity ↑</option>
+    <option value="new-first">Newest First</option>
+    <option value="change-desc">24h Change ↓</option>
+  </select>
+  <input class="search-box" id="search-input" type="text" placeholder="Search token / address…"/>
+  <button class="refresh-btn" id="refresh-btn" onclick="loadPools()">↻ Refresh</button>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Token / Pair</th>
+        <th>DEX</th>
+        <th>Liquidity (USD)</th>
+        <th>Price</th>
+        <th>24h Change</th>
+        <th>Volume 24h</th>
+        <th>Detected</th>
+      </tr>
+    </thead>
+    <tbody id="pool-tbody">
+      <tr class="loading-row"><td colspan="7"><span class="spinner"></span>Connecting to Solana DEX feeds…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="footer">
+  <span id="footer-count">—</span>
+  <div class="pagination" id="pagination"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let allPools = [];
+  let activeDex = 'all';
+  let searchTerm = '';
+  let sortMode = 'liq-desc';
+  let currentPage = 1;
+  const PER_PAGE = 20;
+  const COLORS = ['#9945FF','#14F195','#FB8C00','#EC4899','#38BDF8','#A78BFA','#F59E0B'];
+
+  function avatarColor(sym) {
+    let n = 0; for (let c of (sym||'?')) n += c.charCodeAt(0);
+    return COLORS[n % COLORS.length];
+  }
+  function dexClass(dex) {
+    const d = (dex||'').toLowerCase();
+    if (d.includes('raydium')) return 'dex-raydium';
+    if (d.includes('orca'))    return 'dex-orca';
+    if (d.includes('meteora')) return 'dex-meteora';
+    if (d.includes('pump'))    return 'dex-pumpfun';
+    return 'dex-other';
+  }
+  function dexLabel(dex) {
+    const d = (dex||'').toLowerCase();
+    if (d.includes('raydium')) return 'Raydium';
+    if (d.includes('orca'))    return 'Orca';
+    if (d.includes('meteora')) return 'Meteora';
+    if (d.includes('pump'))    return 'Pump.fun';
+    return dex || 'Unknown';
+  }
+  function fmtUSD(v) {
+    v = parseFloat(v)||0;
+    if (v >= 1e9) return '$'+(v/1e9).toFixed(2)+'B';
+    if (v >= 1e6) return '$'+(v/1e6).toFixed(2)+'M';
+    if (v >= 1e3) return '$'+(v/1e3).toFixed(1)+'K';
+    return '$'+v.toFixed(0);
+  }
+  function fmtPrice(v) {
+    v = parseFloat(v)||0;
+    if (v === 0) return '—';
+    if (v < 0.000001) return v.toExponential(2);
+    if (v < 0.0001)   return v.toFixed(8);
+    if (v < 1)        return v.toFixed(6);
+    return v.toFixed(4);
+  }
+  function timeAgo(ts) {
+    if (!ts) return '—';
+    const diff = (Date.now() - ts*1000)/1000;
+    if (diff < 60)    return Math.round(diff)+'s ago';
+    if (diff < 3600)  return Math.round(diff/60)+'m ago';
+    if (diff < 86400) return Math.round(diff/3600)+'h ago';
+    return Math.round(diff/86400)+'d ago';
+  }
+  function ageClass(ts) {
+    if (!ts) return '';
+    const diff = (Date.now() - ts*1000)/1000;
+    if (diff < 3600)  return 'age-new';
+    if (diff < 86400) return 'age-mid';
+    return 'age-old';
+  }
+  function shortAddr(addr) {
+    if (!addr) return '';
+    return addr.slice(0,5)+'…'+addr.slice(-4);
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  function copyAddr(addr, e) {
+    e.stopPropagation();
+    navigator.clipboard.writeText(addr).then(() => showToast('Address copied!'));
+  }
+
+  function openDexscreener(pairAddr) {
+    window.open('https://dexscreener.com/solana/'+pairAddr, '_blank');
+  }
+
+  function sorted(arr) {
+    const a = [...arr];
+    if (sortMode === 'liq-desc')    a.sort((x,y) => parseFloat(y.liquidity?.usd||0) - parseFloat(x.liquidity?.usd||0));
+    if (sortMode === 'liq-asc')     a.sort((x,y) => parseFloat(x.liquidity?.usd||0) - parseFloat(y.liquidity?.usd||0));
+    if (sortMode === 'new-first')   a.sort((x,y) => (y.pairCreatedAt||0) - (x.pairCreatedAt||0));
+    if (sortMode === 'change-desc') a.sort((x,y) => parseFloat(y.priceChange?.h24||0) - parseFloat(x.priceChange?.h24||0));
+    return a;
+  }
+
+  function filtered() {
+    return sorted(allPools.filter(p => {
+      const dex = (p.dexId||'').toLowerCase();
+      if (activeDex !== 'all') {
+        if (activeDex === 'pump.fun' && !dex.includes('pump')) return false;
+        if (activeDex !== 'pump.fun' && !dex.includes(activeDex)) return false;
+      }
+      if (searchTerm) {
+        const q = searchTerm.toLowerCase();
+        const base  = (p.baseToken?.symbol||'').toLowerCase();
+        const quote = (p.quoteToken?.symbol||'').toLowerCase();
+        const addr  = (p.baseToken?.address||'').toLowerCase();
+        if (!base.includes(q) && !quote.includes(q) && !addr.includes(q)) return false;
+      }
+      return true;
+    }));
+  }
+
+  function render() {
+    const data = filtered();
+    const total = data.length;
+    const pages = Math.ceil(total/PER_PAGE)||1;
+    if (currentPage > pages) currentPage = 1;
+    const slice = data.slice((currentPage-1)*PER_PAGE, currentPage*PER_PAGE);
+    const maxLiq = Math.max(...data.map(p => parseFloat(p.liquidity?.usd||0)), 1);
+
+    const tbody = document.getElementById('pool-tbody');
+    if (!slice.length) {
+      tbody.innerHTML = '<tr class="loading-row"><td colspan="7">No pools match your filter.</td></tr>';
+    } else {
+      tbody.innerHTML = slice.map(p => {
+        const sym   = p.baseToken?.symbol || '??';
+        const col   = avatarColor(sym);
+        const liq   = parseFloat(p.liquidity?.usd||0);
+        const barW  = Math.round((liq/maxLiq)*100);
+        const change = parseFloat(p.priceChange?.h24||0);
+        const vol   = parseFloat(p.volume?.h24||0);
+        const ts    = p.pairCreatedAt ? Math.round(p.pairCreatedAt/1000) : null;
+        const isNew = ts && (Date.now()/1000 - ts) < 3600;
+        const addr  = p.baseToken?.address || '';
+        return `<tr class="${isNew?'new-pool':''}" onclick="openDexscreener('${p.pairAddress||''}')">
+          <td>
+            <div class="token-cell">
+              <div class="token-avatar" style="background:${col}22;color:${col};border:1px solid ${col}44">${sym.slice(0,3).toUpperCase()}</div>
+              <div>
+                <div class="token-name">${sym} <span style="color:#475569;font-weight:400">/ ${p.quoteToken?.symbol||'?'}</span></div>
+                <div class="token-addr" onclick="copyAddr('${addr}',event)" title="Click to copy">${shortAddr(addr)} 📋</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="dex-badge ${dexClass(p.dexId)}">${dexLabel(p.dexId)}</span></td>
+          <td>
+            <div class="liq-val">${fmtUSD(liq)}</div>
+            <div class="liq-bar-wrap"><div class="liq-bar" style="width:${barW}%"></div></div>
+          </td>
+          <td><span class="price-val">$${fmtPrice(p.priceUsd)}</span></td>
+          <td><span class="${change>=0?'change-pos':'change-neg'}">${change>=0?'+':''}${change.toFixed(2)}%</span></td>
+          <td><span class="vol-val">${fmtUSD(vol)}</span></td>
+          <td><span class="time-val ${ageClass(ts)}">${timeAgo(ts)}</span></td>
+        </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('footer-count').textContent = `Showing ${slice.length} of ${total} pools`;
+    renderPagination(pages);
+  }
+
+  function renderPagination(pages) {
+    const pg = document.getElementById('pagination');
+    if (pages <= 1) { pg.innerHTML=''; return; }
+    let html = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>←</button>`;
+    for (let i=1; i<=pages; i++) {
+      if (pages>7 && i>2 && i<pages-1 && Math.abs(i-currentPage)>1) {
+        if (i===3||i===pages-2) html+='<span class="page-btn" style="border:none;cursor:default;color:#374151">…</span>';
+        continue;
+      }
+      html += `<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i}</button>`;
+    }
+    html += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===pages?'disabled':''}>→</button>`;
+    pg.innerHTML = html;
+  }
+
+  function goPage(n) { currentPage=n; render(); window.scrollTo(0,0); }
+
+  function updateStats() {
+    const totalLiq = allPools.reduce((s,p) => s+parseFloat(p.liquidity?.usd||0), 0);
+    const newCount = allPools.filter(p => p.pairCreatedAt && (Date.now()-p.pairCreatedAt)<3600000).length;
+    document.getElementById('stat-pools').textContent = allPools.length;
+    document.getElementById('stat-liq').textContent   = fmtUSD(totalLiq);
+    document.getElementById('stat-new').textContent   = newCount;
+    document.getElementById('stat-time').textContent  = new Date().toLocaleTimeString();
+  }
+
+  async function loadPools() {
+    const btn = document.getElementById('refresh-btn');
+    btn.disabled = true; btn.textContent = '↻ Loading…';
+    document.getElementById('pool-tbody').innerHTML =
+      '<tr class="loading-row"><td colspan="7"><span class="spinner"></span>Fetching Solana DEX pairs…</td></tr>';
+    try {
+      const res = await fetch('https://api.dexscreener.com/latest/dex/tokens/So11111111111111111111111111111111111111112');
+      if (!res.ok) throw new Error('HTTP '+res.status);
+      const data = await res.json();
+      allPools = (data.pairs||[]).filter(p => p.chainId==='solana');
+      updateStats();
+      render();
+    } catch(e) {
+      document.getElementById('pool-tbody').innerHTML =
+        `<tr><td colspan="7"><div class="error-cell">⚠ Failed to fetch live data: ${e.message}</div></td></tr>`;
+    } finally {
+      btn.disabled = false; btn.textContent = '↻ Refresh';
+    }
+  }
+
+  document.querySelectorAll('.filter-btn[data-dex]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn[data-dex]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeDex = btn.dataset.dex;
+      currentPage = 1; render();
+    });
+  });
+
+  document.getElementById('search-input').addEventListener('input', e => {
+    searchTerm = e.target.value.trim(); currentPage=1; render();
+  });
+
+  document.getElementById('sort-select').addEventListener('change', e => {
+    sortMode = e.target.value; currentPage=1; render();
+  });
+
+  loadPools();
+  setInterval(loadPools, 30000);
+</script>
+</body>
+</html>
